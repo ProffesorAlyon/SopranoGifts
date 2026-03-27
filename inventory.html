@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Easy Gift - Инвентарь</title>
+    <link rel="stylesheet" href="css/style.css">
+    <meta name="theme-color" content="#0D0D0D">
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="header-content">
+            <div class="logo">
+                <span class="logo-icon">🎁</span>
+                <span class="logo-text">Инвентарь</span>
+            </div>
+            <div class="balance">
+                <span class="balance-icon">⭐</span>
+                <span class="balance-amount">1,000</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container">
+        <!-- Filter Tabs -->
+        <div style="display: flex; gap: 8px; margin-bottom: 20px; overflow-x: auto; padding-bottom: 4px;">
+            <button class="filter-btn active" data-filter="all" style="padding: 8px 16px; border-radius: 20px; border: none; background: var(--accent-primary); color: white; font-weight: 600; cursor: pointer; white-space: nowrap;">Все</button>
+            <button class="filter-btn" data-filter="available" style="padding: 8px 16px; border-radius: 20px; border: none; background: var(--bg-card); color: var(--text-secondary); font-weight: 600; cursor: pointer; white-space: nowrap;">Доступные</button>
+            <button class="filter-btn" data-filter="sold" style="padding: 8px 16px; border-radius: 20px; border: none; background: var(--bg-card); color: var(--text-secondary); font-weight: 600; cursor: pointer; white-space: nowrap;">Проданные</button>
+            <button class="filter-btn" data-filter="withdrawn" style="padding: 8px 16px; border-radius: 20px; border: none; background: var(--bg-card); color: var(--text-secondary); font-weight: 600; cursor: pointer; white-space: nowrap;">Выведенные</button>
+        </div>
+
+        <!-- Inventory Grid -->
+        <div id="inventoryContainer">
+            <!-- Items will be rendered here -->
+        </div>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav">
+        <div class="bottom-nav-content">
+            <a href="index.html" class="nav-item">
+                <span class="nav-icon">🎲</span>
+                <span class="nav-label">Кейсы</span>
+            </a>
+            <a href="inventory.html" class="nav-item active">
+                <span class="nav-icon">🎁</span>
+                <span class="nav-label">Инвентарь</span>
+            </a>
+            <a href="#" class="nav-item" onclick="showNotification('В разработке!', 'info'); return false;">
+                <span class="nav-icon">👤</span>
+                <span class="nav-label">Профиль</span>
+            </a>
+        </div>
+    </nav>
+
+    <!-- Scripts -->
+    <script src="js/data.js"></script>
+    <script>
+        // Render inventory
+        function renderInventory(filter = 'all') {
+            const container = document.getElementById('inventoryContainer');
+            const inventory = getInventory();
+
+            let filteredItems = inventory;
+            if (filter === 'available') {
+                filteredItems = inventory.filter(item => !item.sold && !item.withdrawn);
+            } else if (filter === 'sold') {
+                filteredItems = inventory.filter(item => item.sold);
+            } else if (filter === 'withdrawn') {
+                filteredItems = inventory.filter(item => item.withdrawn);
+            }
+
+            if (filteredItems.length === 0) {
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">🎁</div>
+                        <div class="empty-state-title">Инвентарь пуст</div>
+                        <div class="empty-state-text">Откройте кейс, чтобы получить подарки!</div>
+                    </div>
+                `;
+                return;
+            }
+
+            // Sort by date (newest first)
+            filteredItems.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+            container.innerHTML = `
+                <div class="inventory-grid">
+                    ${filteredItems.map(item => `
+                        <div class="inventory-item ${item.sold ? 'sold' : ''} ${item.withdrawn ? 'withdrawn' : ''}">
+                            <div class="inventory-item-emoji">${item.emoji}</div>
+                            <div class="inventory-item-name">${item.name}</div>
+                            <div class="inventory-item-value">${item.value} ⭐</div>
+                            ${item.sold ? `
+                                <div class="inventory-item-status sold">Продано</div>
+                            ` : item.withdrawn ? `
+                                <div class="inventory-item-status withdrawn">Выведено</div>
+                            ` : `
+                                <div class="inventory-actions">
+                                    <button class="btn btn-secondary withdraw-btn" data-id="${item.id}">
+                                        📤
+                                    </button>
+                                    <button class="btn btn-primary sell-btn" data-id="${item.id}">
+                                        💰 ${Math.floor(item.value * 0.7)}
+                                    </button>
+                                </div>
+                            `}
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+
+            // Add event listeners
+            container.querySelectorAll('.sell-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const itemId = btn.dataset.id;
+                    const sellPrice = sellItem(itemId);
+                    if (sellPrice > 0) {
+                        updateBalanceDisplay();
+                        showNotification(`Продано за ${sellPrice} ⭐`, 'success');
+                        renderInventory(filter);
+                    }
+                });
+            });
+
+            container.querySelectorAll('.withdraw-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const itemId = btn.dataset.id;
+                    if (withdrawItem(itemId)) {
+                        showNotification('Подарок выведен!', 'success');
+                        renderInventory(filter);
+                    }
+                });
+            });
+        }
+
+        // Filter buttons
+        document.querySelectorAll('.filter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.filter-btn').forEach(b => {
+                    b.classList.remove('active');
+                    b.style.background = 'var(--bg-card)';
+                    b.style.color = 'var(--text-secondary)';
+                });
+                btn.classList.add('active');
+                btn.style.background = 'var(--accent-primary)';
+                btn.style.color = 'white';
+                renderInventory(btn.dataset.filter);
+            });
+        });
+
+        // Update balance
+        function updateBalanceDisplay() {
+            const balanceElements = document.querySelectorAll('.balance-amount');
+            const balance = getBalance();
+            balanceElements.forEach(el => {
+                el.textContent = balance.toLocaleString();
+            });
+        }
+
+        // Show notification
+        function showNotification(message, type = 'info') {
+            const notification = document.createElement('div');
+            notification.style.cssText = `
+                position: fixed;
+                top: 20px;
+                left: 50%;
+                transform: translateX(-50%);
+                background: ${type === 'success' ? '#34C759' : type === 'error' ? '#FF3B30' : '#6C5DD3'};
+                color: white;
+                padding: 16px 24px;
+                border-radius: 12px;
+                font-weight: 600;
+                z-index: 1000;
+                animation: slideDown 0.3s ease;
+                box-shadow: 0 10px 30px rgba(0,0,0,0.3);
+            `;
+            notification.textContent = message;
+
+            document.body.appendChild(notification);
+
+            setTimeout(() => {
+                notification.style.animation = 'slideUp 0.3s ease';
+                setTimeout(() => notification.remove(), 300);
+            }, 3000);
+        }
+
+        // Add animations
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes slideDown {
+                from {
+                    transform: translateX(-50%) translateY(-100%);
+                    opacity: 0;
+                }
+                to {
+                    transform: translateX(-50%) translateY(0);
+                    opacity: 1;
+                }
+            }
+            @keyframes slideUp {
+                from {
+                    transform: translateX(-50%) translateY(0);
+                    opacity: 1;
+                }
+                to {
+                    transform: translateX(-50%) translateY(-100%);
+                    opacity: 0;
+                }
+            }
+        `;
+        document.head.appendChild(style);
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            updateBalanceDisplay();
+            renderInventory();
+        });
+    </script>
+</body>
+</html>
